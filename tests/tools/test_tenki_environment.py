@@ -401,6 +401,32 @@ class TestEnsureReady:
 
 
 # ---------------------------------------------------------------------------
+# Terminal requirements gate (so the terminal/file tools load for tenki)
+# ---------------------------------------------------------------------------
+
+class TestRequirements:
+    def test_requirements_true_with_key(self, tenki_sdk, monkeypatch):
+        monkeypatch.setenv("TERMINAL_ENV", "tenki")
+        monkeypatch.setenv("TENKI_API_KEY", "tk_test")
+        from tools.terminal_tool import check_terminal_requirements
+        assert check_terminal_requirements() is True
+
+    def test_requirements_true_with_auth_token(self, tenki_sdk, monkeypatch):
+        monkeypatch.setenv("TERMINAL_ENV", "tenki")
+        monkeypatch.delenv("TENKI_API_KEY", raising=False)
+        monkeypatch.setenv("TENKI_AUTH_TOKEN", "tok")
+        from tools.terminal_tool import check_terminal_requirements
+        assert check_terminal_requirements() is True
+
+    def test_requirements_false_without_credentials(self, tenki_sdk, monkeypatch):
+        monkeypatch.setenv("TERMINAL_ENV", "tenki")
+        monkeypatch.delenv("TENKI_API_KEY", raising=False)
+        monkeypatch.delenv("TENKI_AUTH_TOKEN", raising=False)
+        from tools.terminal_tool import check_terminal_requirements
+        assert check_terminal_requirements() is False
+
+
+# ---------------------------------------------------------------------------
 # Sync safety: shell-metacharacter quoting on delete
 # ---------------------------------------------------------------------------
 

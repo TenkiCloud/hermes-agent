@@ -2858,10 +2858,20 @@ def check_terminal_requirements() -> bool:
             from daytona import Daytona  # noqa: F401 — SDK presence check
             return os.getenv("DAYTONA_API_KEY") is not None
 
+        elif env_type == "tenki":
+            from tenki_sandbox import Client  # noqa: F401 — SDK presence check
+            if not (os.getenv("TENKI_API_KEY") or os.getenv("TENKI_AUTH_TOKEN")):
+                logger.error(
+                    "Tenki backend selected but neither TENKI_API_KEY nor "
+                    "TENKI_AUTH_TOKEN is set. Configure one or switch TERMINAL_ENV."
+                )
+                return False
+            return True
+
         else:
             logger.error(
                 "Unknown TERMINAL_ENV '%s'. Use one of: local, docker, singularity, "
-                "modal, daytona, ssh.",
+                "modal, daytona, tenki, ssh.",
                 env_type,
             )
             return False
