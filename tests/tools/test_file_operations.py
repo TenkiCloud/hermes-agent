@@ -446,6 +446,48 @@ def file_ops(mock_env):
     return ShellFileOperations(mock_env)
 
 
+class TestAtomicWriteStdinMode:
+    """_atomic_write must deliver content correctly on both stdin modes.
+
+    Heredoc-mode backends (Modal/Daytona/Tenki) embed stdin as a heredoc at the
+    END of the command, which would bind to the trailing ``trap`` rather than
+    the mid-script ``cat`` and leave an empty file. For those backends the write
+    must stream content as an inline base64 heredoc instead.
+    """
+
+    def _env(self, stdin_mode):
+        env = MagicMock()
+        env._stdin_mode = stdin_mode
+        env.cwd = "/home/tenki"
+        env.execute.return_value = {"output": "", "returncode": 0}
+        return env
+
+    def test_pipe_mode_uses_cat_and_stdin(self):
+        import base64
+        env = self._env("pipe")
+        ops = ShellFileOperations(env)
+        ops._atomic_write("/home/tenki/f.py", "print(1)\n")
+        call = env.execute.call_args
+        command = call.args[0]
+        assert 'cat > "$tmp"' in command
+        assert call.kwargs.get("stdin_data") == "print(1)\n"
+        assert base64.b64encode(b"print(1)\n").decode() not in command
+
+    def test_heredoc_mode_uses_inline_base64(self):
+        import base64
+        env = self._env("heredoc")
+        ops = ShellFileOperations(env)
+        ops._atomic_write("/home/tenki/f.py", "print(1)\n")
+        call = env.execute.call_args
+        command = call.args[0]
+        assert "base64 -d" in command
+        assert base64.b64encode(b"print(1)\n").decode() in command
+        # content rides the inline heredoc, not the trailing-stdin path
+        assert call.kwargs.get("stdin_data") is None
+        # base64 command precedes the rename so the heredoc binds to it
+        assert command.index("base64 -d") < command.index('mv -f "$tmp"')
+
+
 class TestShellFileOpsHelpers:
     def test_normalize_read_pagination_clamps_invalid_values(self):
         assert normalize_read_pagination(offset=0, limit=0) == (1, 1)

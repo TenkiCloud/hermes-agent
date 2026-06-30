@@ -287,8 +287,22 @@ terminal:
 #   daytona_image: "nikolaik/python-nodejs:python3.11-nodejs20"
 #   container_disk: 10240          # Daytona max is 10GB per sandbox
 
+# -----------------------------------------------------------------------------
+# OPTION 7: Tenki cloud sandbox execution
+# Commands run in Tenki cloud sandboxes (https://tenki.cloud)
+# Great for: persistent cloud workspaces that pause when idle and resume intact
+# Requires: pip install tenki-sandbox, TENKI_API_KEY env var
+#           (TENKI_PROJECT_ID if the key maps to more than one project)
+# -----------------------------------------------------------------------------
+# terminal:
+#   backend: "tenki"
+#   cwd: "~"                       # Resolved to the sandbox home (/home/tenki)
+#   timeout: 180
+#   lifetime_seconds: 300
+#   # tenki_image: ""              # Optional Tenki registry ref (not a Docker image)
+
 #
-# --- Container resource limits (docker, singularity, modal, daytona -- ignored for local/ssh) ---
+# --- Container resource limits (docker, singularity, modal, daytona, tenki -- ignored for local/ssh) ---
 # These settings apply to all container backends. They control the resources
 # allocated to the sandbox and whether its filesystem persists across sessions.
   container_cpu: 1              # CPU cores

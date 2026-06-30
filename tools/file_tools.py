@@ -302,13 +302,38 @@ def _resolve_base_dir(task_id: str = "default") -> Path:
     return base.resolve()
 
 
+# Backends whose filesystem is NOT shared with the host. For these an absolute
+# path is a path INSIDE the sandbox, so it must not be run through host symlink
+# resolution: on macOS ``Path.resolve()`` rewrites ``/home/tenki`` to
+# ``/System/Volumes/Data/home/tenki`` (a firmlink that does not exist in the
+# guest), which then makes the remote write fail. Local and the bind-mount
+# backends (docker/singularity) keep host resolution — their paths are
+# host-visible. On Linux hosts ``resolve()`` already leaves non-existent
+# sandbox paths untouched, so this only changes (fixes) the macOS-host case.
+_ISOLATED_FS_BACKENDS = frozenset({"ssh", "modal", "managed_modal", "daytona", "tenki"})
+
+
+def _is_isolated_fs_backend() -> bool:
+    try:
+        from tools.terminal_tool import _get_env_config
+        return _get_env_config().get("env_type") in _ISOLATED_FS_BACKENDS
+    except Exception:
+        return False
+
+
 def _resolve_path_for_task(filepath: str, task_id: str = "default") -> Path:
     """Resolve *filepath* against the task's absolute base directory.
 
     See :func:`_resolve_base_dir` for how the base is chosen. Absolute input
-    paths are returned resolved-but-unanchored.
+    paths are returned resolved-but-unanchored. On isolated-filesystem backends
+    (ssh/modal/daytona/tenki) absolute paths are normalized WITHOUT host symlink
+    resolution, since they name locations inside the sandbox, not the host.
     """
     p = Path(_expand_tilde(filepath))
+    if _is_isolated_fs_backend():
+        if p.is_absolute():
+            return Path(os.path.normpath(str(p)))
+        return Path(os.path.normpath(str(_resolve_base_dir(task_id) / p)))
     if p.is_absolute():
         return p.resolve()
     return (_resolve_base_dir(task_id) / p).resolve()
@@ -891,6 +916,8 @@ def _get_file_ops(task_id: str = "default") -> ShellFileOperations:
                 image = overrides.get("modal_image") or config["modal_image"]
             elif env_type == "daytona":
                 image = overrides.get("daytona_image") or config["daytona_image"]
+            elif env_type == "tenki":
+                image = overrides.get("tenki_image") or config["tenki_image"]
             else:
                 image = ""
 
@@ -918,7 +945,7 @@ def _get_file_ops(task_id: str = "default") -> ShellFileOperations:
             logger.info("Creating new %s environment for task %s...", env_type, task_id[:8])
 
             container_config = None
-            if env_type in {"docker", "singularity", "modal", "daytona"}:
+            if env_type in {"docker", "singularity", "modal", "daytona", "tenki"}:
                 container_config = {
                     "container_cpu": config.get("container_cpu", 1),
                     "container_memory": config.get("container_memory", 5120),

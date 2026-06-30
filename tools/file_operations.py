@@ -969,7 +969,7 @@ class ShellFileOperations(FileOperations):
         #    path (cat failure, mv failure, signal) but NOT after a
         #    successful mv (the temp no longer exists by then).
         #  - we `cat >` the temp, then `mv -f` it over the target.
-        script = (
+        prefix = (
             "set -e; "
             f"d={q_parent}; t={q_path}; "
             'tmp="$(mktemp -p "$d" ' + tmpl + ' 2>/dev/null '
@@ -982,10 +982,26 @@ class ShellFileOperations(FileOperations):
             'm="$(stat -c%a "$t" 2>/dev/null || stat -f%Lp "$t" 2>/dev/null || true)"; '
             '[ -n "$m" ] && chmod "$m" "$tmp" 2>/dev/null || true; '
             "fi; "
-            'cat > "$tmp"; '
-            'mv -f "$tmp" "$t"; '
-            "trap - EXIT"
         )
+        finish = ' mv -f "$tmp" "$t"; trap - EXIT'
+
+        # Heredoc-mode backends (Modal, Daytona, Tenki) embed stdin as a heredoc
+        # appended to the END of the command — it would bind to the trailing
+        # ``trap`` rather than to a mid-script ``cat``, leaving an empty file. So
+        # for those backends we stream the content INLINE as a base64 heredoc
+        # bound directly to the temp-write command. ``base64 -d`` ignores the
+        # heredoc's framing newline, so the decoded bytes are exact.
+        if getattr(self.env, "_stdin_mode", "pipe") == "heredoc":
+            import base64 as _b64
+            import uuid as _uuid
+            delim = f"HERMES_B64_{_uuid.uuid4().hex}"
+            encoded = _b64.b64encode(content.encode("utf-8")).decode("ascii")
+            script = (
+                f"{prefix}base64 -d > \"$tmp\" << '{delim}'\n{encoded}\n{delim}\n{finish}"
+            )
+            return self._exec(script)
+
+        script = f'{prefix}cat > "$tmp";{finish}'
         return self._exec(script, stdin_data=content)
 
     def _detect_file_line_ending(self, path: str, pre_content: Optional[str] = None) -> Optional[str]:
