@@ -14,6 +14,9 @@
     "pino": "^9.0.0"
   },
   "overrides": {
-    "protobufjs": "^7.5.5"
+    "protobufjs": "^7.5.5",
+    "cacheable": "2.3.4",
+    "@cacheable/memory": "2.0.8",
+    "@cacheable/utils": "2.4.1"
   }
 }
