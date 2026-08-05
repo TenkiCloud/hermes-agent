@@ -17,6 +17,7 @@
     "protobufjs": "^7.5.5",
     "cacheable": "2.3.4",
     "@cacheable/memory": "2.0.8",
+    "@cacheable/node-cache": "1.7.6",
     "@cacheable/utils": "2.4.1"
   }
 }
